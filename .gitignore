@@ -1,0 +1,18 @@
+# Personal data and credentials must never be committed. The real data folder is
+# ~/music-scout-data (outside this repo); these patterns are insurance.
+music-scout-data/
+spotify.json
+spotify_state.json
+library.json
+picks.json
+calibration.json
+profile.json
+ratings.json
+archive.html
+*.csv
+
+# Build output
+*.skill
+__pycache__/
+*.pyc
+.DS_Store

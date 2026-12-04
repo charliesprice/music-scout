@@ -1,0 +1,14 @@
+{
+  "home_country": null,
+  "favorite_artists": [],
+  "liked_genres": [],
+  "dislikes": [],
+  "languages_ok": [],
+  "wants_to_expand": "",
+  "clusters": {},
+  "features_hypothesis": [],
+  "arc": {},
+  "monthly_anchors": [],
+  "delivery": null,
+  "_notes": "Filled in during setup (see SKILL.md, workflow 1). home_country drives the 'outside your home country' quota; clusters and features_hypothesis are Claude's working read of the listener's taste, to be confirmed with them; delivery records the chosen channel."
+}
