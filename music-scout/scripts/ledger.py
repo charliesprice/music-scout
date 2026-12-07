@@ -480,7 +480,7 @@ def cmd_export_page(a):
 
 # ---------- calibration ----------
 def is_win(p):
-    return p["rating"] >= 4 or (p["rating"] == 3 and p.get("more"))
+    return p["rating"] >= 4 or (p["rating"] == 3 and bool(p.get("more")))
 
 
 def adj(p):
