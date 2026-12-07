@@ -76,3 +76,7 @@ and countries.
 ## License
 
 [MIT](LICENSE)
+
+## Rate from your phone (optional)
+
+`hosted-page/index.html` is a single-file ratings page (1-5, flags and a written note per pick) that works with any private page host offering a small document database; see `music-scout/references/delivery.md` for the data model and sync loop. `ledger.py export-page` and `ledger.py import-ratings` are the two ends of that loop.

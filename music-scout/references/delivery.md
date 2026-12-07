@@ -29,3 +29,11 @@ one was verified), so it works for listeners on any service.
 - Tell the listener the task runs only while their app is open (it runs on next launch otherwise), and record the
   choice in `profile.json` under `delivery`.
 - Scheduled tasks and email are outward-facing: get an explicit yes before creating one.
+
+## Optional: a hosted ratings page (rate from your phone)
+
+Instead of exporting `ratings.json` from the local archive, you can publish `hosted-page/index.html` (in the repo root) as a private page with a database, for example as a Claude artifact with the `db` capability. It shows each pick with 1-5 buttons, "Already knew it", "Skip", "Replayed", "Want more like this" and a free-text note ("why did you like it or not?").
+
+Data model: `picks/<id>` (written by the scheduled job from `ledger.py export-page`), `meta/calibration` (same command), `ratings/<id>` (written by the page: `rating, known, skipped, replay, more, note, updated, synced`).
+
+Sync loop (run by the daily task): read `ratings` docs with `synced == false`, map each to `{id, rating, known, skipped, replay, more, note}`, run `ledger.py import-ratings <file>`, mark the docs `synced: true`, run `ledger.py calibrate`, then push `export-page` output back. Notes are stored as `why_rating` on the pick and show up in the archive.

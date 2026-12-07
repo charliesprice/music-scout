@@ -7,7 +7,7 @@ Stdlib only. Data lives in $MUSIC_SCOUT_HOME (default ~/music-scout-data):
   picks.json        the archive of every song/album ever suggested, with ratings
   calibration.json  computed by `calibrate`
 
-Commands: init, import, known, check, plan-week, add, rate, import-ratings, week-check, calibrate
+Commands: init, import, known, export-page, check, plan-week, add, rate, import-ratings, week-check, calibrate
 """
 import argparse, csv, datetime as dt, json, math, os, random, re, shutil, sys, unicodedata
 from collections import Counter, defaultdict
@@ -423,16 +423,59 @@ def cmd_rate(a):
 
 
 def cmd_import_ratings(a):
+    """Apply ratings exported from the archive page or the hosted ratings page.
+    Item fields: id, rating (1-5), known, skipped, replay, more (bool or yes/no), why or note."""
     items = json.loads(Path(a.file).expanduser().read_text(encoding="utf-8"))
     picks, lib = load("picks.json", []), load_lib()
-    need = []
+    ids = {p["id"] for p in picks}
+    need, applied, skipped_ids = [], 0, []
     for it in items:
+        if it.get("id") not in ids:
+            skipped_ids.append(it.get("id"))
+            continue
+        more = it.get("more")
+        if isinstance(more, bool):
+            more = "yes" if more else "no"
+        why = it.get("why") or it.get("note")
+        if not (it.get("rating") or it.get("known") or it.get("skipped")):  # note/replay/more only
+            pk = next(p for p in picks if p["id"] == it["id"])
+            if why:
+                pk["why_rating"] = why
+            if it.get("replay"):
+                pk["replay"] = True
+            if more:
+                pk["more"] = more == "yes"
+            applied += 1
+            continue
         pk = apply_rating(picks, lib, it["id"], it.get("rating"), it.get("known", False), it.get("skipped", False),
-                          it.get("replay", False), it.get("why"), it.get("more"))
+                          it.get("replay", False), why, more)
+        applied += 1
         if pk["status"] in ("known", "skipped"):
             need.append(pk["id"])
     save("picks.json", picks); save("library.json", lib)
-    print(f"Applied {len(items)} rating(s). Needing replacement: {need or 'none'}")
+    print(f"Applied {applied} rating(s). Needing replacement: {need or 'none'}")
+    if skipped_ids:
+        print(f"Ignored unknown ids: {skipped_ids}")
+
+
+# ---------- hosted ratings page ----------
+PAGE_FIELDS = ["id", "kind", "tier", "date", "week", "bonus", "artist", "title", "album", "year", "country", "language",
+               "genres", "why", "listen_for", "bridge_from", "links", "status", "replaced_by"]
+
+
+def cmd_export_page(a):
+    """Emit the documents the hosted ratings page reads: every pick (picks/<id>) and a calibration summary (meta/calibration)."""
+    picks, cal = load("picks.json", []), load("calibration.json", {})
+    docs = {p["id"]: {k: p[k] for k in PAGE_FIELDS if p.get(k) is not None} for p in picks}
+    meta = {"updated": str(today()), "n_rated": cal.get("n_rated", 0), "tiers": cal.get("tiers", {}),
+            "lean_in": cal.get("lean_in", []), "lean_out_soft": cal.get("lean_out_soft", []),
+            "reach_doors_opened": cal.get("reach_doors_opened", [])}
+    text = json.dumps({"picks": docs, "meta": meta}, ensure_ascii=False)
+    if a.out:
+        Path(a.out).write_text(text, encoding="utf-8")
+        print(f"Wrote {len(docs)} pick documents and the calibration summary to {a.out}")
+    else:
+        print(text)
 
 
 # ---------- calibration ----------
@@ -538,6 +581,7 @@ def main():
     s = sp.add_parser("rate"); s.add_argument("id"); s.add_argument("rating", nargs="?", type=int)
     s.add_argument("--known", action="store_true"); s.add_argument("--skip", action="store_true"); s.add_argument("--replay", action="store_true")
     s.add_argument("--more", choices=["yes", "no"]); s.add_argument("--why"); s.set_defaults(f=cmd_rate)
+    s = sp.add_parser("export-page"); s.add_argument("--out"); s.set_defaults(f=cmd_export_page)
     s = sp.add_parser("import-ratings"); s.add_argument("file"); s.set_defaults(f=cmd_import_ratings)
     s = sp.add_parser("week-check"); s.add_argument("week"); s.set_defaults(f=cmd_week_check)
     sp.add_parser("calibrate").set_defaults(f=cmd_calibrate)

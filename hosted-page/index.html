@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="claude:search" content="music scout ratings, weekly song and album reviews">
+<title>Music Scout Ratings</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--ink:#16191d;--mute:#5b6570;--line:#dde1e6;--accent:#16191d;
+--fit:#0f766e;--bridge:#b45309;--reach:#6d28d9;--sel:#16191d;--selink:#fff}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1114;--card:#181b20;--ink:#e9ecef;--mute:#9aa4af;--line:#2a2f36;--accent:#e9ecef;
+--fit:#5eead4;--bridge:#fbbf24;--reach:#c4b5fd;--sel:#e9ecef;--selink:#0f1114}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 "IBM Plex Sans",system-ui,sans-serif}
+main{max-width:720px;margin:0 auto;padding:16px 14px 80px}
+h1{font-size:20px;margin:6px 0 2px}
+.sub{color:var(--mute);font-size:13px;margin-bottom:12px}
+nav{display:flex;gap:6px;margin:10px 0 14px;flex-wrap:wrap}
+nav button{border:1px solid var(--line);background:var(--card);color:var(--ink);padding:8px 12px;border-radius:999px;font:inherit;cursor:pointer}
+nav button[aria-pressed=true]{background:var(--sel);color:var(--selink);border-color:var(--sel)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+.card.done{opacity:.92}
+.top{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--mute)}
+.tier{font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.tier.fit{color:var(--fit)}.tier.bridge{color:var(--bridge)}.tier.reach{color:var(--reach)}
+.today{background:var(--sel);color:var(--selink);border-radius:999px;padding:1px 8px;font-weight:600}
+.title{font-size:17px;font-weight:600;margin:6px 0 0}
+.meta{color:var(--mute);font-size:13px}
+.why{margin:8px 0;font-size:14px}
+.listen{font-size:13px;color:var(--mute);margin-bottom:8px}
+.links a{color:var(--ink);font-size:13px;margin-right:12px}
+.stars{display:flex;gap:6px;margin:10px 0}
+.stars button{flex:1;min-height:44px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:10px;font:600 16px inherit;cursor:pointer}
+.stars button[aria-pressed=true]{background:var(--sel);color:var(--selink);border-color:var(--sel)}
+.flags{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.flags button{min-height:38px;padding:0 12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:999px;font:inherit;cursor:pointer}
+.flags button[aria-pressed=true]{background:var(--sel);color:var(--selink);border-color:var(--sel)}
+textarea{width:100%;min-height:64px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);padding:10px;font:inherit;resize:vertical}
+.saved{font-size:12px;color:var(--mute);min-height:16px;margin-top:4px}
+button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.empty,.err{color:var(--mute);padding:20px 4px}
+.tbl{width:100%;border-collapse:collapse;font-size:14px}.tbl td,.tbl th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left}
+.chip{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:2px 10px;margin:2px;font-size:13px}
+h2{font-size:15px;margin:14px 0 6px}
+</style>
+</head>
+<body>
+<main>
+<h1>Music Scout Ratings</h1>
+<div class="sub" id="status">Loading…</div>
+<nav id="tabs" role="tablist"></nav>
+<div id="view"></div>
+</main>
+<script>
+const TABS=[["week","This week"],["pending","To rate"],["all","All picks"],["cal","Calibration"]];
+let tab="week",picks={},ratings={},meta=null,db=null,saving={};
+const $=s=>document.querySelector(s);
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+const today=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
+function renderTabs(){const n=$("#tabs");n.textContent="";TABS.forEach(([k,l])=>{const b=el("button",null,l);b.setAttribute("aria-pressed",k===tab);b.onclick=()=>{tab=k;renderTabs();render()};n.appendChild(b)})}
+function sorted(){return Object.values(picks).sort((a,b)=>(b.date||"").localeCompare(a.date||"")||(a.kind||"").localeCompare(b.kind||""))}
+function isRated(id){const r=ratings[id];return !!(r&&(r.rating||r.known||r.skipped))}
+function render(){
+  const v=$("#view");v.textContent="";
+  if(tab==="cal")return renderCal(v);
+  let list=sorted().filter(p=>!p.replaced_by);
+  if(tab==="week"){const wk=[...new Set(list.filter(p=>!p.bonus&&p.week).map(p=>p.week))].sort();
+    const t=today();const cur=wk.filter(w=>w<=t).pop()||wk[0];list=list.filter(p=>p.week===cur)}
+  if(tab==="pending")list=list.filter(p=>!isRated(p.id)&&(p.date||"")<=today());
+  if(!list.length){v.appendChild(el("div","empty",Object.keys(picks).length?"Nothing here.":"No picks yet. They appear after the next daily sync."));return}
+  list.sort((a,b)=>(a.date||"").localeCompare(b.date||"")||(a.kind||"").localeCompare(b.kind||""));
+  list.forEach(p=>v.appendChild(card(p)));
+}
+function card(p){
+  const r=ratings[p.id]||{};
+  const c=el("div","card"+(isRated(p.id)?" done":""));c.dataset.id=p.id;
+  const top=el("div","top");
+  top.appendChild(el("span","tier "+(p.tier||""),p.tier||""));
+  top.appendChild(el("span",null,p.kind==="album"?"Album":"Song"));
+  top.appendChild(el("span",null,p.date||""));
+  if(p.date===today())top.appendChild(el("span","today","Today"));
+  c.appendChild(top);
+  c.appendChild(el("div","title",p.artist+" — "+(p.kind==="album"?p.title:p.title)));
+  c.appendChild(el("div","meta",[p.kind==="song"&&p.album?p.album:null,p.year,p.country,p.language&&p.language!=="English"?p.language:null].filter(Boolean).join(" · ")));
+  if(p.why)c.appendChild(el("div","why",p.why));
+  if(p.listen_for)c.appendChild(el("div","listen","Listen for: "+p.listen_for));
+  const links=el("div","links");
+  const q=encodeURIComponent(p.artist+" "+p.title);const fb={spotify:"https://open.spotify.com/search/"+q,youtube:"https://www.youtube.com/results?search_query="+q,bandcamp:"https://bandcamp.com/search?q="+q};
+  [["spotify","Spotify"],["youtube","YouTube"],["bandcamp","Bandcamp"]].forEach(([k,l])=>{const u=(p.links&&p.links[k])||fb[k];if(u&&u.startsWith("https://")){const a=el("a",null,l);a.href=u;a.target="_blank";a.rel="noopener";links.appendChild(a)}});
+  c.appendChild(links);
+  const st=el("div","stars");
+  for(let i=1;i<=5;i++){const b=el("button",null,String(i));b.setAttribute("aria-label",i+" out of 5");b.setAttribute("aria-pressed",r.rating===i);b.onclick=()=>save(p.id,{rating:r.rating===i?null:i,known:false,skipped:false});st.appendChild(b)}
+  c.appendChild(st);
+  const fl=el("div","flags");
+  [["known","Already knew it"],["skipped","Skip"],["replay","Replayed"],["more","Want more like this"]].forEach(([k,l])=>{const b=el("button",null,l);b.setAttribute("aria-pressed",!!r[k]);
+    b.onclick=()=>{const o={};o[k]=!r[k];if(k==="known"&&o.known)Object.assign(o,{rating:null,skipped:false});if(k==="skipped"&&o.skipped)Object.assign(o,{rating:null,known:false});save(p.id,o)};fl.appendChild(b)});
+  c.appendChild(fl);
+  const ta=document.createElement("textarea");ta.placeholder="Why did you like it or not? (optional)";ta.value=r.note||"";ta.setAttribute("aria-label","Notes");
+  let t;ta.oninput=()=>{clearTimeout(t);t=setTimeout(()=>save(p.id,{note:ta.value},true),700)};
+  c.appendChild(ta);
+  c.appendChild(el("div","saved",r.updated?"Saved":""));
+  return c;
+}
+async function save(id,patch,keepFocus){
+  if(!db){$("#status").textContent="Can't save: not connected.";return}
+  const r=Object.assign({},ratings[id]||{},patch,{updated:new Date().toISOString(),synced:false});
+  const prev=saving[id]||Promise.resolve();
+  saving[id]=prev.then(()=>db.doc("ratings/"+id).set(r)).catch(e=>{$("#status").textContent="Save failed: "+(e&&e.code||"error")});
+  ratings[id]=r;
+  if(!keepFocus)render();
+  await saving[id];
+}
+function renderCal(v){
+  if(!meta){v.appendChild(el("div","empty","No calibration yet. It fills in once you've rated a few picks."));return}
+  v.appendChild(el("div","sub","Updated "+(meta.updated||"")+" · "+(meta.n_rated||0)+" rated"));
+  const t=meta.tiers||{};const keys=Object.keys(t);
+  if(keys.length){const tb=el("table","tbl");const h=el("tr");["Tier","Rated","Win rate"].forEach(x=>h.appendChild(el("th",null,x)));tb.appendChild(h);
+    keys.forEach(k=>{const r=el("tr");const o=t[k]||{};r.appendChild(el("td",null,k));r.appendChild(el("td",null,String(o.n??o.rated??"")));const w=o.win_rate??o.rate;r.appendChild(el("td",null,w==null?"":Math.round(w*100)+"%"));tb.appendChild(r)});v.appendChild(tb)}
+  [["lean_in","Leaning in"],["lean_out_soft","Leaning away"],["reach_doors_opened","Doors opened"]].forEach(([k,l])=>{
+    const a=meta[k];if(!a||!a.length)return;v.appendChild(el("h2",null,l));
+    a.forEach(x=>v.appendChild(el("span","chip",typeof x==="string"?x:(x.name||x.tag||x.genre||JSON.stringify(x)))))});
+}
+renderTabs();render();
+let timer=setTimeout(()=>{$("#status").textContent="Still trying to reach your data…"},10000);
+(async()=>{
+  db=await claude.use("db");
+  if(!db){clearTimeout(timer);$("#status").textContent="Sign in to see and save ratings.";return}
+  const done=()=>{clearTimeout(timer);const n=Object.keys(picks).length;$("#status").textContent=n+" picks · "+Object.values(ratings).filter(r=>r.rating||r.known||r.skipped).length+" rated"};
+  const err=e=>{clearTimeout(timer);$("#status").textContent="Data error: "+(e&&e.code||"unknown")};
+  db.collection("picks").onSnapshot(s=>{picks={};s.docs.forEach(d=>picks[d.id]=Object.assign({id:d.id},d.data()));done();render()},err);
+  db.collection("ratings").onSnapshot(s=>{if(document.activeElement&&document.activeElement.tagName==="TEXTAREA"&&s.metadata.hasPendingWrites){return}
+    ratings={};s.docs.forEach(d=>ratings[d.id]=d.data());done();
+    if(!(document.activeElement&&document.activeElement.tagName==="TEXTAREA"))render()},err);
+  db.doc("meta/calibration").onSnapshot(s=>{meta=s.exists?s.data():null;if(tab==="cal")render()},err);
+})();
+</script>
+</body>
+</html>
